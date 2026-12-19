@@ -1,0 +1,217 @@
+name: Build and Release Libbox
+
+on:
+  workflow_dispatch:
+    inputs:
+      sing_box_tag:
+        description: 'sing-box tag (e.g. v1.14.10 or 1.14.10)'
+        required: true
+        type: string
+      overwrite:
+        description: 'Overwrite existing tag and GitHub Release if already published'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-libbox
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Normalize and validate sing-box tag
+        id: meta
+        env:
+          RAW_TAG: ${{ inputs.sing_box_tag }}
+        run: |
+          set -euo pipefail
+          TRIMMED="$(printf '%s' "$RAW_TAG" | tr -d '[:space:]')"
+          VERSION="${TRIMMED#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid sing_box_tag: '${RAW_TAG}'. Expected format like v1.14.10 or 1.14.10."
+            exit 1
+          fi
+          SING_BOX_TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "sing_box_tag=${SING_BOX_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag: ${SING_BOX_TAG} (version: ${VERSION})"
+
+      - name: Checkout libbox-apple
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check existing tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          set -euo pipefail
+          TAG_EXISTS=false
+          RELEASE_EXISTS=false
+          if git rev-parse -q --verify "refs/tags/${SING_BOX_TAG}" >/dev/null; then
+            TAG_EXISTS=true
+          fi
+          if gh release view "${SING_BOX_TAG}" >/dev/null 2>&1; then
+            RELEASE_EXISTS=true
+          fi
+          if [ "$OVERWRITE" != "true" ] && { [ "$TAG_EXISTS" = "true" ] || [ "$RELEASE_EXISTS" = "true" ]; }; then
+            echo "::error::Tag/Release ${SING_BOX_TAG} already exists (tag=${TAG_EXISTS}, release=${RELEASE_EXISTS}). Re-run with overwrite=true to rebuild and replace."
+            exit 1
+          fi
+
+      - name: Clone SagerNet/sing-box at exact tag
+        id: sing_box
+        env:
+          SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
+        run: |
+          set -euo pipefail
+          SRC_DIR="${RUNNER_TEMP}/sing-box-src/sing-box"
+          rm -rf "${RUNNER_TEMP}/sing-box-src"
+          mkdir -p "${RUNNER_TEMP}/sing-box-src"
+          git clone --branch "${SING_BOX_TAG}" --depth 1 https://github.com/SagerNet/sing-box.git "${SRC_DIR}"
+          DESC_TAG="$(git -C "${SRC_DIR}" describe --tags --exact-match)"
+          if [ "$DESC_TAG" != "${SING_BOX_TAG}" ]; then
+            echo "::error::Checked out sing-box tag (${DESC_TAG}) does not match requested tag (${SING_BOX_TAG})."
+            exit 1
+          fi
+          COMMIT_SHA="$(git -C "${SRC_DIR}" rev-parse HEAD)"
+          echo "dir=${SRC_DIR}" >> "$GITHUB_OUTPUT"
+          echo "commit=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Cloned SagerNet/sing-box ${SING_BOX_TAG} at ${COMMIT_SHA}"
+
+      - name: Set up Go from sing-box/go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ steps.sing_box.outputs.dir }}/go.mod
+          check-latest: true
+          cache-dependency-path: ${{ steps.sing_box.outputs.dir }}/go.sum
+
+      - name: Ensure Xcode iOS and tvOS platform SDKs
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-path
+          if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+            echo "==> Installing missing iOS platform SDK..."
+            xcodebuild -downloadPlatform iOS
+          fi
+          if ! xcrun --sdk appletvos --show-sdk-path >/dev/null 2>&1; then
+            echo "==> Installing missing tvOS platform SDK..."
+            xcodebuild -downloadPlatform tvOS
+          fi
+
+      - name: Build and package Libbox.xcframework
+        id: build
+        env:
+          SING_BOX_DIR: ${{ steps.sing_box.outputs.dir }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/dist"
+          ./scripts/build_apple.sh "${SING_BOX_DIR}" "${VERSION}" "${OUT_DIR}"
+          ZIP_PATH="${OUT_DIR}/Libbox-${VERSION}.xcframework.zip"
+          CHECKSUM="$(cat "${ZIP_PATH}.sha256")"
+          echo "zip_path=${ZIP_PATH}" >> "$GITHUB_OUTPUT"
+          echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
+
+      - name: Update Package.swift, commit, and tag
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          set -euo pipefail
+          ./scripts/update_package.sh "${VERSION}" "${CHECKSUM}" "${GITHUB_REPOSITORY}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add Package.swift README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): Libbox ${SING_BOX_TAG}"
+            git push origin HEAD:main
+          fi
+
+          if [ "$OVERWRITE" = "true" ]; then
+            git tag -f -a "${SING_BOX_TAG}" -m "Libbox ${SING_BOX_TAG}"
+            git push origin "refs/tags/${SING_BOX_TAG}" --force
+          else
+            git tag -a "${SING_BOX_TAG}" -m "Libbox ${SING_BOX_TAG}"
+            git push origin "refs/tags/${SING_BOX_TAG}"
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
+          SING_BOX_COMMIT: ${{ steps.sing_box.outputs.commit }}
+          ZIP_PATH: ${{ steps.build.outputs.zip_path }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          NOTES_PATH="${RUNNER_TEMP}/dist/RELEASE_NOTES.md"
+          cat > "${NOTES_PATH}" <<EOF
+          Prebuilt all-platform \`Libbox.xcframework\` compiled from [SagerNet/sing-box ${SING_BOX_TAG}](https://github.com/SagerNet/sing-box/releases/tag/${SING_BOX_TAG}) (\`${SING_BOX_COMMIT}\`).
+
+          ### Supported Platforms
+          - \`macOS 13.0+\` (\`arm64\` + \`x86_64\`)
+          - \`iOS 15.0+\` (\`arm64\` device + \`arm64\`/\`x86_64\` simulator)
+          - \`tvOS 17.0+\` (\`arm64\` device + \`arm64\`/\`x86_64\` simulator)
+
+          ### Swift Package Manager
+          \`\`\`swift
+          dependencies: [
+              .package(url: "https://github.com/${GITHUB_REPOSITORY}.git", exact: "${VERSION}"),
+          ]
+          \`\`\`
+
+          ### Asset Checksum (SHA-256)
+          - \`Libbox-${VERSION}.xcframework.zip\`: \`${CHECKSUM}\`
+          EOF
+
+          TARGET_SHA="$(git rev-parse HEAD)"
+          if gh release view "${SING_BOX_TAG}" >/dev/null 2>&1; then
+            gh release upload "${SING_BOX_TAG}" "${ZIP_PATH}" --clobber
+            gh release edit "${SING_BOX_TAG}" \
+              --target "${TARGET_SHA}" \
+              --title "Libbox ${SING_BOX_TAG}" \
+              --notes-file "${NOTES_PATH}"
+          else
+            gh release create "${SING_BOX_TAG}" "${ZIP_PATH}" \
+              --target "${TARGET_SHA}" \
+              --title "Libbox ${SING_BOX_TAG}" \
+              --notes-file "${NOTES_PATH}"
+          fi
+
+      - name: Verify release asset and write job summary
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          ASSET_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${SING_BOX_TAG}/Libbox-${VERSION}.xcframework.zip"
+          curl -fsSLI "${ASSET_URL}" >/dev/null
+
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Libbox ${SING_BOX_TAG} Release Summary
+
+          | Field | Value |
+          | --- | --- |
+          | sing-box tag | \`${SING_BOX_TAG}\` |
+          | SwiftPM version | \`${VERSION}\` |
+          | Asset | [Libbox-${VERSION}.xcframework.zip](${ASSET_URL}) |
+          | SHA-256 checksum | \`${CHECKSUM}\` |
+          EOF
