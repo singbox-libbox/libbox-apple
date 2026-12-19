@@ -4,14 +4,14 @@ Prebuilt Apple `Libbox.xcframework` Swift Package distribution for [sing-box](ht
 
 ## Current Release
 
-- **sing-box version**: `v1.14.9`
+- **sing-box version**: `v1.14.10`
 - **Supported platforms**: `macOS 13.0+` (`arm64` + `x86_64`), `iOS 15.0+` (device + simulator), `tvOS 17.0+` (device + simulator)
 
 ## Swift Package Manager Usage
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/singbox-libbox/libbox-apple.git", exact: "1.14.9"),
+    .package(url: "https://github.com/singbox-libbox/libbox-apple.git", exact: "1.14.10"),
 ]
 ```
 
@@ -45,13 +45,13 @@ gh workflow run release.yml -f sing_box_tag=v1.14.10 -f overwrite=true
 Requires Go (matching `sing-box/go.mod`) and Xcode (with macOS, iOS, and tvOS SDKs):
 
 ```bash
-./scripts/build_apple.sh /path/to/sing-box 1.14.9 /tmp/libbox-release
+./scripts/build_apple.sh /path/to/sing-box 1.14.10 /tmp/libbox-release
 ```
 
 For a faster single-platform local build (e.g. macOS only), set `LIBBOX_PLATFORMS`:
 
 ```bash
-LIBBOX_PLATFORMS=macos ./scripts/build_apple.sh /path/to/sing-box 1.14.9 /tmp/libbox-release
+LIBBOX_PLATFORMS=macos ./scripts/build_apple.sh /path/to/sing-box 1.14.10 /tmp/libbox-release
 ```
 
 ## License
