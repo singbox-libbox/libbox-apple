@@ -61,6 +61,12 @@ For a faster single-platform local build (e.g. macOS only), set `LIBBOX_PLATFORM
 LIBBOX_PLATFORMS=macos ./scripts/build_apple.sh /path/to/sing-box 1.14.10 /tmp/libbox-release
 ```
 
+## Related Projects
+
+- **[libbox-android](https://github.com/singbox-libbox/libbox-android)**: Prebuilt Android `libbox.aar` (GitHub Releases + JitPack Maven) distribution for sing-box.
+- **[ClashSingApp](https://github.com/clash-sing/clash_sing_app)**: A high-performance cross-platform proxy client developed with Flutter and powered by sing-box, featuring Clash config support.
+- **[flutter_sing_box](https://github.com/clash-sing/flutter_sing_box)**: The specialized Flutter plugin for sing-box integration, providing efficient kernel communication.
+
 ## License
 
 See [LICENSE](./LICENSE).
