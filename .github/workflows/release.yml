@@ -44,7 +44,7 @@ jobs:
           echo "Resolved tag: ${SING_BOX_TAG} (version: ${VERSION})"
 
       - name: Checkout libbox-apple
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
@@ -75,9 +75,9 @@ jobs:
           SING_BOX_TAG: ${{ steps.meta.outputs.sing_box_tag }}
         run: |
           set -euo pipefail
-          SRC_DIR="${RUNNER_TEMP}/sing-box-src/sing-box"
-          rm -rf "${RUNNER_TEMP}/sing-box-src"
-          mkdir -p "${RUNNER_TEMP}/sing-box-src"
+          SRC_DIR="${GITHUB_WORKSPACE}/sing-box-src/sing-box"
+          rm -rf "${GITHUB_WORKSPACE}/sing-box-src"
+          mkdir -p "${GITHUB_WORKSPACE}/sing-box-src"
           git clone --branch "${SING_BOX_TAG}" --depth 1 https://github.com/SagerNet/sing-box.git "${SRC_DIR}"
           DESC_TAG="$(git -C "${SRC_DIR}" describe --tags --exact-match)"
           if [ "$DESC_TAG" != "${SING_BOX_TAG}" ]; then
@@ -85,16 +85,18 @@ jobs:
             exit 1
           fi
           COMMIT_SHA="$(git -C "${SRC_DIR}" rev-parse HEAD)"
+          GO_VERSION="$(./scripts/resolve_go_version.sh "${SRC_DIR}")"
           echo "dir=${SRC_DIR}" >> "$GITHUB_OUTPUT"
           echo "commit=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "Cloned SagerNet/sing-box ${SING_BOX_TAG} at ${COMMIT_SHA}"
+          echo "go_version=${GO_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Cloned SagerNet/sing-box ${SING_BOX_TAG} at ${COMMIT_SHA} (Go: ${GO_VERSION})"
 
-      - name: Set up Go from sing-box/go.mod
-        uses: actions/setup-go@v5
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          go-version-file: ${{ steps.sing_box.outputs.dir }}/go.mod
+          go-version: ${{ steps.sing_box.outputs.go_version }}
           check-latest: true
-          cache-dependency-path: ${{ steps.sing_box.outputs.dir }}/go.sum
+          cache-dependency-path: sing-box-src/sing-box/go.sum
 
       - name: Ensure Xcode iOS and tvOS platform SDKs
         run: |
@@ -119,6 +121,7 @@ jobs:
           set -euo pipefail
           OUT_DIR="${RUNNER_TEMP}/dist"
           ./scripts/build_apple.sh "${SING_BOX_DIR}" "${VERSION}" "${OUT_DIR}"
+          rm -rf "${GITHUB_WORKSPACE}/sing-box-src"
           ZIP_PATH="${OUT_DIR}/Libbox-${VERSION}.xcframework.zip"
           CHECKSUM="$(cat "${ZIP_PATH}.sha256")"
           echo "zip_path=${ZIP_PATH}" >> "$GITHUB_OUTPUT"

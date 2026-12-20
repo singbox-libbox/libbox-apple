@@ -64,11 +64,11 @@ echo "==> 开始编译 Libbox.xcframework (v${VERSION})..."
   export PATH="$GOPATH_BIN:$PATH"
 
   echo "==> 安装 gomobile / gobind (make lib_install)..."
-  make lib_install
+  make VERSION="${VERSION}" lib_install
 
   if [ -z "${LIBBOX_PLATFORMS:-}" ]; then
     echo "==> 编译全平台 Apple XCFramework (make lib_apple)..."
-    make lib_apple
+    make VERSION="${VERSION}" lib_apple
   else
     echo "==> 编译指定平台 Apple XCFramework (-platform ${LIBBOX_PLATFORMS})..."
     go run ./cmd/internal/build_libbox -target apple -platform "$LIBBOX_PLATFORMS"
