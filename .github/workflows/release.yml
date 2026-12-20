@@ -124,18 +124,23 @@ jobs:
       matrix:
         include:
           - platform: macos
+            bind_target: macos
             sdk: macosx
             xcode_platform: ''
           - platform: ios
+            bind_target: ios/arm64
             sdk: iphoneos
             xcode_platform: iOS
           - platform: iossimulator
+            bind_target: iossimulator
             sdk: iphonesimulator
             xcode_platform: iOS
           - platform: tvos
+            bind_target: tvos/arm64
             sdk: appletvos
             xcode_platform: tvOS
           - platform: tvossimulator
+            bind_target: tvossimulator
             sdk: appletvsimulator
             xcode_platform: tvOS
 
@@ -202,6 +207,7 @@ jobs:
           SING_BOX_DIR: ${{ steps.sing_box.outputs.dir }}
           VERSION: ${{ needs.prepare.outputs.version }}
           PLATFORM: ${{ matrix.platform }}
+          BIND_TARGET: ${{ matrix.bind_target }}
         run: |
           set -euo pipefail
           OUT_DIR="${RUNNER_TEMP}/dist-${PLATFORM}"
@@ -209,7 +215,7 @@ jobs:
           rm -rf "${OUT_DIR}" "${ARTIFACT_DIR}"
           mkdir -p "${ARTIFACT_DIR}"
 
-          LIBBOX_PLATFORMS="${PLATFORM}" LIBBOX_SKIP_ZIP=true \
+          LIBBOX_PLATFORMS="${BIND_TARGET}" LIBBOX_SKIP_ZIP=true \
             ./scripts/build_apple.sh "${SING_BOX_DIR}" "${VERSION}" "${OUT_DIR}"
 
           # 使用 tar 保留 .framework 内的 POSIX 符号链接，避免 upload-artifact 破坏软链接结构

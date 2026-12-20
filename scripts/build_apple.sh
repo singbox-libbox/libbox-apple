@@ -7,8 +7,9 @@ set -euo pipefail
 #   ./scripts/build_apple.sh <sing-box-repo-path> <version> [output-dir]
 #
 # 可选环境变量：
-#   LIBBOX_PLATFORMS  指定单/多平台（例如 "macos" 或 "macos,ios,iossimulator"），
+#   LIBBOX_PLATFORMS  指定单/多平台（例如 "macos"、"ios/arm64" 或 "macos,ios/arm64,iossimulator"），
 #                     留空时直接调用官方 `make lib_apple` 编译全平台。
+#                     注意：gomobile 中单独传 "ios"/"tvos" 会隐式附带 simulator，仅编真机请传 "ios/arm64"/"tvos/arm64"。
 #   LIBBOX_SKIP_ZIP   设为 "true" 时仅产出 Libbox.xcframework 目录，跳过 zip 与校验和计算
 #                     （用于 CI 矩阵单平台切片构建）。
 #
