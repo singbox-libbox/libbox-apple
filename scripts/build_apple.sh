@@ -9,6 +9,8 @@ set -euo pipefail
 # 可选环境变量：
 #   LIBBOX_PLATFORMS  指定单/多平台（例如 "macos" 或 "macos,ios,iossimulator"），
 #                     留空时直接调用官方 `make lib_apple` 编译全平台。
+#   LIBBOX_SKIP_ZIP   设为 "true" 时仅产出 Libbox.xcframework 目录，跳过 zip 与校验和计算
+#                     （用于 CI 矩阵单平台切片构建）。
 #
 # 示例：
 #   ./scripts/build_apple.sh /path/to/sing-box 1.14.10 /tmp/libbox-release
@@ -98,6 +100,17 @@ if [ -z "${LIBBOX_PLATFORMS:-}" ]; then
       exit 1
     fi
   done
+else
+  if ! compgen -G "$XCFRAMEWORK_PATH/*-*" >/dev/null; then
+    echo "错误: 产物 $XCFRAMEWORK_PATH 未包含任何平台切片目录" >&2
+    exit 1
+  fi
+fi
+
+if [ "${LIBBOX_SKIP_ZIP:-false}" = "true" ]; then
+  echo "==> 已设置 LIBBOX_SKIP_ZIP=true，跳过 zip 打包与校验和计算"
+  echo "    产物目录: $XCFRAMEWORK_PATH"
+  exit 0
 fi
 
 echo "==> 使用 ditto 打包（保留 framework 符号链接）..."

@@ -94,6 +94,11 @@ content = re.sub(
     content,
 )
 content = re.sub(
+    r"(gh workflow run release\.yml -f sing_box_tag=)v[^\s]+",
+    rf"\g<1>v{version}",
+    content,
+)
+content = re.sub(
     r"(\./scripts/build_apple\.sh /path/to/sing-box )[^\s]+( /tmp/libbox-release)",
     rf"\g<1>{version}\g<2>",
     content,
