@@ -1,8 +1,8 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-let version = "1.14.11"
-let checksum = "0af63695516dbe950cc11eab84d2b7679afa07bdedf9b6d1f130f40e010d4473"
+let version = "1.14.12"
+let checksum = "4a032ac976ffa4c42edfea423df7af315a5f97c6a5b6b299b8c4e213442caeae"
 
 let package = Package(
     name: "libbox-apple",
